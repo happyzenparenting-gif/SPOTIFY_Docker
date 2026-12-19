@@ -1,0 +1,53 @@
+# ==============================================================================
+# 1. BASE IMAGE
+# Uses a lightweight official Python 3.11 image to keep the container small.
+# ==============================================================================
+FROM python:3.11-slim
+
+# ==============================================================================
+# 2. PYTHON ENVIRONMENT VARIABLES
+# - PYTHONDONTWRITEBYTECODE=1: Stops Python from writing .pyc cache files.
+# - PYTHONUNBUFFERED=1: Flushes print/log output immediately for docker logs.
+# ==============================================================================
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+# ==============================================================================
+# 3. WORKING DIRECTORY & NON-ROOT USER
+# Sets /app as the working folder inside the container and creates a non-root
+# user (`appuser`) for better container security.
+# ==============================================================================
+WORKDIR /app
+
+RUN adduser --disabled-password --gecos "" appuser
+
+# ==============================================================================
+# 4. INSTALL DEPENDENCIES
+# Copies requirements.txt first so Docker can cache this layer when only your
+# Python code changes, then installs packages without saving pip cache files.
+# ==============================================================================
+COPY backend/requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
+
+# ==============================================================================
+# 5. COPY APPLICATION CODE
+# Copies your FastAPI backend script into /app/app.py inside the container.
+# ==============================================================================
+COPY backend/app.py /app/app.py
+
+# ==============================================================================
+# 6. RUNTIME DIRECTORIES & PERMISSIONS
+# Creates the folders for the mounted PDF and FAISS index, then gives `appuser`
+# ownership so the app can save the FAISS index to disk.
+# ==============================================================================
+RUN mkdir -p /app/docs /app/artifacts/faiss_index && chown -R appuser:appuser /app
+
+USER appuser
+
+# ==============================================================================
+# 7. PORT & STARTUP COMMAND
+# Documents that FastAPI listens on port 8000 and starts Uvicorn on container boot.
+# ==============================================================================
+EXPOSE 8000
+
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
